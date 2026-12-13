@@ -1,6 +1,7 @@
 # Damla × OpenTune — fork APK derlemesi
-# OpenTune'un kendi CI'ındaki (ci.yml) araç zinciri birebir kullanılır:
-# JDK 21 · API 37 · NDK 27.2 · cmake 3.22.1 — bunlar olmadan derleme düşer.
+# Araç zinciri OpenTune'un kendi ci.yml'iyle aynı: JDK 21 · API 37.0 · build-tools 36 · NDK 27.2 · cmake 3.22.1
+# NOT: OpenTune, GitHub Actions'ta CI=true olduğu için debug APK'da bile TDLib (Telegram) ister.
+# Bizim forkta Telegram gerekmediği için bu kontrol kapatılır → CI=false + -x checkTdlibLibraries
 name: Fork APK (Damla × OpenTune)
 
 on:
@@ -38,8 +39,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: assembleDebug
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: assembleDebug (Telegram/TDLib olmadan)
+        env:
+          # CI=true iken OpenTune, APK'ya TDLib (Telegram) gömülmesini zorunlu tutuyor.
+          # Forkta Telegram kullanmadığımız için kapatıyoruz.
+          CI: 'false'
+        run: >-
+          ./gradlew --no-daemon --stacktrace assembleDebug
+          -x checkTdlibLibraries
+          -Pandroid.suppressUnsupportedCompileSdk=37,37.0
 
       - uses: actions/upload-artifact@v4
         with:
