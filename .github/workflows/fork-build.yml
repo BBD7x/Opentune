@@ -1,3 +1,6 @@
+# Damla × OpenTune — fork APK derlemesi
+# OpenTune'un kendi CI'ındaki (ci.yml) araç zinciri birebir kullanılır:
+# JDK 21 · API 37 · NDK 27.2 · cmake 3.22.1 — bunlar olmadan derleme düşer.
 name: Fork APK (Damla × OpenTune)
 
 on:
@@ -6,45 +9,41 @@ on:
     branches: [ main, damla ]
     paths-ignore: [ '**.md', 'docs/**', 'site/**' ]
 
+concurrency:
+  group: fork-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      # OpenTune compileSdk = 37 ister; API 37 yalnızca canary kanalda var ve
-      # paket adı "android-37.0" olarak kuruluyor, AGP ise "android-37" arıyor.
-      - name: Android SDK (API 37)
-        run: |
-          set -e
-          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" > /dev/null
-          ln -sfn "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37" || true
-          ls "$ANDROID_HOME/platforms"
-
-      - name: Gradle cache
-        uses: actions/cache@v4
+      - uses: android-actions/setup-android@v3
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', 'gradle/wrapper/gradle-wrapper.properties') }}
+          packages: >-
+            platform-tools
+            platforms;android-37.0
+            build-tools;36.0.0
+            ndk;27.2.12479018
+            cmake;3.22.1
+
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: assembleDebug
-        run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
           name: damla-fork-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 30
